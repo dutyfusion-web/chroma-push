@@ -1,5 +1,0 @@
-CREATE TABLE IF NOT EXISTS scores (
-  id      TEXT PRIMARY KEY,
-  data    TEXT NOT NULL,
-  updated INTEGER NOT NULL
-);
