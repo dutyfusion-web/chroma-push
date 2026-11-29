@@ -1,0 +1,1555 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Chroma Push</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root {
+    --w: clamp(240px, min(calc(100vw - 32px), calc(100vh - 235px)), 760px);
+    --ink: #e9edff;
+    --gold: #ffd23f;
+    --edge: #8fb6ff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(ellipse at 50% 0%, #1a2060 0%, #0a0c26 55%, #05060f 100%);
+    background-attachment: fixed;
+    color: var(--ink);
+    font-family: "Courier New", ui-monospace, Menlo, Consolas, monospace;
+    font-weight: bold;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    -webkit-user-select: none; user-select: none;
+    touch-action: none;
+  }
+  #wrap { width: var(--w); padding: 10px 0 14px; }
+
+  /* ---- HUD ---- */
+  #hud {
+    display: grid;
+    grid-template-columns: 0.95fr 1.4fr 0.85fr 0.85fr 0.85fr;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .cell {
+    background: #12163f;
+    border: 3px solid #000;
+    box-shadow: inset 3px 3px 0 #3a45a8, inset -3px -3px 0 #0a0d2b;
+    padding: 5px 6px 4px;
+    text-align: center;
+    min-width: 0;
+  }
+  .cell b {
+    display: block;
+    font-size: clamp(9px, calc(var(--w) * 0.021), 15px);
+    color: var(--gold);
+    letter-spacing: 1px;
+    text-shadow: 2px 2px 0 #000;
+  }
+  .cell span {
+    display: block;
+    font-size: clamp(13px, calc(var(--w) * 0.041), 32px);
+    line-height: 1.2;
+    text-shadow: 2px 2px 0 #000;
+    font-variant-numeric: tabular-nums;
+  }
+  .cell span.small { font-size: clamp(10px, calc(var(--w) * 0.03), 24px); line-height: 1.55; }
+  #timeCell.low span { color: #ff5a5f; animation: blink 0.5s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+
+  /* ---- Screen ---- */
+  #screen {
+    position: relative;
+    width: var(--w);
+    border: 4px solid #000;
+    box-shadow: 0 0 0 4px var(--edge), 0 0 0 8px #000, 0 0 44px rgba(90, 130, 255, 0.35);
+    background: #000;
+  }
+  #screen::after {
+    content: "";
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,0.13) 3px, rgba(0,0,0,0) 4px),
+      radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(0,0,0,0.28) 100%);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  /* ---- Name entry overlay (sits over the canvas panel) ---- */
+  #nameBox {
+    position: absolute; left: 50%; top: 52%;
+    transform: translate(-50%, -50%);
+    width: 66%; display: flex; gap: 8px; z-index: 5;
+  }
+  #nameBox[hidden] { display: none; }
+  #nameIn {
+    flex: 1; min-width: 0;
+    font: inherit; font-size: clamp(16px, calc(var(--w) * 0.05), 34px);
+    letter-spacing: 3px; text-align: center; text-transform: uppercase;
+    color: var(--gold); background: #05061a;
+    border: 3px solid #000; outline: 3px solid var(--edge);
+    padding: 6px 4px; border-radius: 0;
+    -webkit-user-select: text; user-select: text;
+  }
+  #nameIn:focus { outline-color: var(--gold); }
+  #nameOk { padding: 6px 12px; }
+
+  /* ---- Buttons ---- */
+  #bar { display: flex; gap: 8px; margin-top: 18px; justify-content: center; flex-wrap: wrap; }
+  button {
+    font: inherit;
+    font-size: clamp(10px, calc(var(--w) * 0.024), 15px);
+    color: var(--ink);
+    background: #2b3490;
+    border: 3px solid #000;
+    box-shadow: inset 2px 2px 0 #6f7de8, inset -2px -2px 0 #1a2060, 0 4px 0 #000;
+    padding: 7px 10px;
+    cursor: pointer;
+    text-shadow: 1px 1px 0 #000;
+  }
+  button:hover { background: #3944b8; }
+  button:active { transform: translateY(3px); box-shadow: inset 2px 2px 0 #6f7de8, inset -2px -2px 0 #1a2060, 0 1px 0 #000; }
+  #help {
+    text-align: center; margin: 14px 0 0;
+    font-size: clamp(9px, calc(var(--w) * 0.021), 14px);
+    color: #9aa6e8; line-height: 1.5;
+  }
+</style>
+<div id="wrap">
+  <div id="hud">
+    <div class="cell"><b id="hLevelLbl">LEVEL</b><span id="hLevel">1/6</span></div>
+    <div class="cell"><b>SCORE</b><span id="hScore">000000</span></div>
+    <div class="cell"><b>BLOCKS</b><span id="hBlocks">0</span></div>
+    <div class="cell"><b>MOVES</b><span id="hMoves">0</span></div>
+    <div class="cell" id="timeCell"><b>TIME</b><span id="hTime">90</span></div>
+  </div>
+  <div id="screen"><canvas id="game" width="560" height="560"></canvas>
+    <div id="nameBox" hidden><input id="nameIn" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your arcade name"><button id="nameOk" type="button">OK</button></div>
+  </div>
+  <div id="bar">
+    <button id="bUndo" tabindex="-1">Z &middot; UNDO</button>
+    <button id="bRestart" tabindex="-1">R &middot; RESTART</button>
+    <button id="bPause" tabindex="-1">P &middot; PAUSE</button>
+    <button id="bMute" tabindex="-1">M &middot; SOUND ON</button>
+  </div>
+  <p id="help">ARROWS / WASD move &amp; push one block at a time<br>Touch two blocks of the same colour to clear them. Clear them all before time runs out!<br>Press D on the title screen for the Daily Challenge, L for the online leaderboard.</p>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+   CONSTANTS & LEVEL DATA
+   '#' wall   '.' floor   'P' player start   R/B/G/Y/V = coloured blocks
+   Every level is a 10x10 grid including the outer wall ring, and every
+   level was verified solvable with a search solver.
+   ===================================================================== */
+const N = 10, T = 56, SIZE = N * T;
+const MOVE_DUR = 0.11;      // seconds per tile step
+const CLEAR_DUR = 0.45;     // flash time before blocks vanish
+
+const LEVELS = [
+  { name: 'WARM-UP', time: 90, map: [
+    '##########',
+    '#........#',
+    '#.R....R.#',
+    '#........#',
+    '#...##...#',
+    '#...##...#',
+    '#........#',
+    '#.B....B.#',
+    '#P.......#',
+    '##########' ] },
+  { name: 'WALL HUGGERS', time: 90, map: [
+    '##########',
+    '#........#',
+    '#.R..#...#',
+    '#....#.G.#',
+    '#.##.....#',
+    '#.....##.#',
+    '#.G.#.B..#',
+    '#.B.#.R..#',
+    '#P.......#',
+    '##########' ] },
+  { name: 'TWISTY ROADS', time: 100, map: [
+    '##########',
+    '#..#...R.#',
+    '#.G#.B...#',
+    '#..#...#.#',
+    '#.Y...##.#',
+    '#.##.Y.B.#',
+    '#..#...#.#',
+    '#P...G.R.#',
+    '#........#',
+    '##########' ] },
+  { name: 'FIVE COLOURS', time: 110, map: [
+    '##########',
+    '#..#.....#',
+    '#R.#..G..#',
+    '#..#.....#',
+    '#.....#..#',
+    '#.G.#.#R.#',
+    '#...#..B.#',
+    '#.B..#...#',
+    '#P.......#',
+    '##########' ] },
+  { name: 'RAINBOW ROW', time: 120, map: [
+    '##########',
+    '#V.#.....#',
+    '#.R#..G..#',
+    '#..#...B.#',
+    '#.......##',
+    '#.B..Y#R.#',
+    '#.##.#...#',
+    '#V.#.G.Y.#',
+    '#P.......#',
+    '##########' ] },
+  { name: 'CORNER TRAP', time: 150, map: [
+    '##########',
+    '#R.#....G#',
+    '#..#.Y...#',
+    '#.B....#.#',
+    '#..##..#Y#',
+    '#.G..#...#',
+    '#...B#.R.#',
+    '#.#......#',
+    '#P.....#.#',
+    '##########' ] }
+];
+
+const COLORS = {
+  R: { base: '#e5383b', light: '#ff8f91', dark: '#86151c', icon: 'diamond' },
+  B: { base: '#3d7cf0', light: '#9cc1ff', dark: '#1b3a86', icon: 'circle'  },
+  G: { base: '#2fbf5b', light: '#8ff5ac', dark: '#10612b', icon: 'tri'     },
+  Y: { base: '#f2c71c', light: '#fff39a', dark: '#8c6d00', icon: 'plus'    },
+  V: { base: '#a855f7', light: '#dcb2ff', dark: '#531d96', icon: 'ring'    }
+};
+const COLOR_KEYS = ['R', 'B', 'G', 'Y', 'V'];
+
+// 8x8 pixel icons (one per colour, so colour-blind players can tell them apart)
+const ICONS = {
+  diamond: ['...11...','..1111..','.111111.','11111111','11111111','.111111.','..1111..','...11...'],
+  circle:  ['..1111..','.111111.','11111111','11111111','11111111','11111111','.111111.','..1111..'],
+  tri:     ['...11...','...11...','..1111..','..1111..','.111111.','.111111.','11111111','11111111'],
+  plus:    ['..1111..','..1111..','11111111','11111111','11111111','11111111','..1111..','..1111..'],
+  ring:    ['11111111','1......1','1.1111.1','1.1111.1','1.1111.1','1.1111.1','1......1','11111111']
+};
+
+/* =====================================================================
+   DAILY CHALLENGE GENERATOR
+   The puzzle is built BACKWARDS from the solved (empty) board by undoing
+   pushes and un-clearing pairs, so a solution exists by construction.
+   It is seeded from the date string: same date = same puzzle, everywhere.
+   ===================================================================== */
+/* GEN-BEGIN */
+function hashStr(s) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h >>> 0;
+}
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const DIR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+// index = Date.getDay()  (0 = Sunday). Difficulty ramps through the week.
+const DAILY_CFG = [
+  { pairs: 6, extra: 20, walls: 12, time: 190, label: 'EXPERT' },  // Sun
+  { pairs: 3, extra:  5, walls:  8, time: 120, label: 'EASY'   },  // Mon
+  { pairs: 3, extra:  7, walls:  9, time: 130, label: 'EASY'   },  // Tue
+  { pairs: 4, extra: 10, walls: 10, time: 140, label: 'MEDIUM' },  // Wed
+  { pairs: 4, extra: 12, walls: 11, time: 150, label: 'MEDIUM' },  // Thu
+  { pairs: 5, extra: 14, walls: 11, time: 160, label: 'HARD'   },  // Fri
+  { pairs: 5, extra: 16, walls: 12, time: 170, label: 'HARD'   }   // Sat
+];
+function floodReach(walls, blocks, sx, sy) {
+  const r = [];
+  for (let y = 0; y < N; y++) { r[y] = []; for (let x = 0; x < N; x++) r[y][x] = false; }
+  const st = [[sx, sy]]; r[sy][sx] = true;
+  while (st.length) {
+    const q = st.pop();
+    for (const d of DIR4) {
+      const x = q[0] + d[0], y = q[1] + d[1];
+      if (x < 0 || y < 0 || x >= N || y >= N || r[y][x] || walls[y][x] || blocks[y][x]) continue;
+      r[y][x] = true; st.push([x, y]);
+    }
+  }
+  return r;
+}
+function sameNeighbour(blocks, x, y, col) {
+  for (const d of DIR4) {
+    const row = blocks[y + d[1]];
+    if (row && row[x + d[0]] === col) return true;
+  }
+  return false;
+}
+function genAttempt(rng, cfg) {
+  const rint = n => Math.floor(rng() * n);
+  const walls = [], blocks = [];
+  for (let y = 0; y < N; y++) {
+    walls[y] = []; blocks[y] = [];
+    for (let x = 0; x < N; x++) { walls[y][x] = (x === 0 || y === 0 || x === N - 1 || y === N - 1); blocks[y][x] = null; }
+  }
+  // random interior walls (single cells and dominoes)
+  let placed = 0, guard = 0;
+  while (placed < cfg.walls && guard++ < 300) {
+    const x = 1 + rint(8), y = 1 + rint(8);
+    if (!walls[y][x]) { walls[y][x] = true; placed++; }
+    if (placed < cfg.walls && rng() < 0.55) {
+      const d = DIR4[rint(4)], x2 = x + d[0], y2 = y + d[1];
+      if (x2 >= 1 && x2 <= 8 && y2 >= 1 && y2 <= 8 && !walls[y2][x2]) { walls[y2][x2] = true; placed++; }
+    }
+  }
+  // the open floor must be one connected area
+  let empty = 0, sx = -1, sy = -1;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!walls[y][x]) { empty++; if (sx < 0) { sx = x; sy = y; } }
+  const conn = floodReach(walls, blocks, sx, sy);
+  let cnt = 0;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (conn[y][x]) cnt++;
+  if (cnt !== empty) return null;
+
+  // colours and the order of reverse steps
+  const cols = COLOR_KEYS.slice();
+  for (let i = cols.length - 1; i > 0; i--) { const j = rint(i + 1); const t = cols[i]; cols[i] = cols[j]; cols[j] = t; }
+  const steps = [];
+  for (let i = 0; i < cfg.pairs; i++) steps.push('pair');
+  for (let i = 0; i < cfg.extra; i++) steps.push('push');
+  for (let i = steps.length - 1; i > 0; i--) { const j = rint(i + 1); const t = steps[i]; steps[i] = steps[j]; steps[j] = t; }
+  if (steps[0] !== 'pair') { const k = steps.indexOf('pair'); steps[k] = steps[0]; steps[0] = 'pair'; }
+
+  let pp = null;
+  for (let i = 0; i < 100 && !pp; i++) { const x = 1 + rint(8), y = 1 + rint(8); if (!walls[y][x]) pp = [x, y]; }
+  if (!pp) return null;
+
+  const rev = [], pcols = [];
+  let pi = 0;
+  for (const st of steps) {
+    const reach = floodReach(walls, blocks, pp[0], pp[1]);
+    const cells = [];
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (reach[y][x]) cells.push([x, y]);
+    let ok = false;
+    for (let tries = 0; tries < 80 && !ok; tries++) {
+      const t = cells[rint(cells.length)], d = DIR4[rint(4)];
+      const bx = t[0] + d[0], by = t[1] + d[1], cx = t[0] - d[0], cy = t[1] - d[1];
+      if (walls[cy][cx] || blocks[cy][cx]) continue;
+      if (st === 'pair') {
+        // un-clear: a block sits at t and its partner beside b, with the pusher behind at c
+        if (walls[by][bx] || blocks[by][bx]) continue;
+        const opts = [];
+        for (const q of DIR4) {
+          const nx = bx + q[0], ny = by + q[1];
+          if ((nx === t[0] && ny === t[1]) || walls[ny][nx] || blocks[ny][nx]) continue;
+          opts.push([nx, ny]);
+        }
+        if (!opts.length) continue;
+        const n = opts[rint(opts.length)];
+        const col = cols[pi % cols.length];
+        if (sameNeighbour(blocks, t[0], t[1], col) || sameNeighbour(blocks, n[0], n[1], col) ||
+            sameNeighbour(blocks, bx, by, col)) continue;
+        blocks[t[1]][t[0]] = col; blocks[n[1]][n[0]] = col;
+        pcols.push(col); pi++;
+      } else {
+        // un-push: a block that was pushed from t to b goes back to t
+        if (!blocks[by][bx]) continue;
+        const col = blocks[by][bx];
+        // usually prefer moves that carry the block AWAY from its partner(s), so the puzzle needs real work
+        let dOld = 99, dNew = 99;
+        for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
+          if (blocks[yy][xx] !== col || (xx === bx && yy === by)) continue;
+          dOld = Math.min(dOld, Math.abs(xx - bx) + Math.abs(yy - by));
+          dNew = Math.min(dNew, Math.abs(xx - t[0]) + Math.abs(yy - t[1]));
+        }
+        if (dNew < dOld && rng() < 0.85) continue;
+        blocks[by][bx] = null;
+        if (sameNeighbour(blocks, t[0], t[1], col)) { blocks[by][bx] = col; continue; }
+        blocks[t[1]][t[0]] = col;
+      }
+      rev.push({ c: [cx, cy], d: d });
+      pp = [cx, cy];
+      ok = true;
+    }
+    if (!ok && st === 'pair') return null;
+  }
+
+  // player start: somewhere reachable from the first push position, preferably not right on top of it
+  const reach = floodReach(walls, blocks, pp[0], pp[1]);
+  const far = [], all = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (reach[y][x]) {
+    all.push([x, y]);
+    if (Math.abs(x - pp[0]) + Math.abs(y - pp[1]) >= 4) far.push([x, y]);
+  }
+  const pool = far.length ? far : all;
+  const start = pool[rint(pool.length)];
+
+  // quality: more pushes and wider-apart pairs make a better puzzle
+  const pos = {};
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (blocks[y][x]) (pos[blocks[y][x]] = pos[blocks[y][x]] || []).push([x, y]);
+  let quality = rev.length * 3;
+  for (const k in pos) {
+    let m = 99;
+    for (let i = 0; i < pos[k].length; i++) for (let j = i + 1; j < pos[k].length; j++)
+      m = Math.min(m, Math.abs(pos[k][i][0] - pos[k][j][0]) + Math.abs(pos[k][i][1] - pos[k][j][1]));
+    quality += m;
+  }
+  const map = [];
+  for (let y = 0; y < N; y++) {
+    let row = '';
+    for (let x = 0; x < N; x++) {
+      if (walls[y][x]) row += '#';
+      else if (x === start[0] && y === start[1]) row += 'P';
+      else row += blocks[y][x] || '.';
+    }
+    map.push(row);
+  }
+  // 'solution' is the intended push sequence (c = where the player pushes from, d = direction)
+  return { map: map, quality: quality, solution: rev.slice().reverse(), pairColors: pcols };
+}
+function genDaily(dateStr) {
+  const p = dateStr.split('-').map(Number);
+  const dow = new Date(p[0], p[1] - 1, p[2]).getDay();
+  const cfg = DAILY_CFG[dow];
+  const rng = mulberry32(hashStr('chroma-push|' + dateStr));
+  let best = null;
+  for (let i = 0; i < 40; i++) {
+    const c = genAttempt(rng, cfg);
+    if (c && (!best || c.quality > best.quality)) best = c;
+  }
+  let guard = 0;
+  while (!best && guard++ < 400) best = genAttempt(rng, cfg);
+  if (!best) best = { map: LEVELS[1].map.slice(), solution: null, pairColors: ['R', 'G', 'B'] };
+  return { name: 'DAILY', date: dateStr, label: cfg.label, time: cfg.time,
+           map: best.map, solution: best.solution, pairColors: best.pairColors };
+}
+/* GEN-END */
+
+/* =====================================================================
+   DOM
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const cv = $('game'), ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const hLevel = $('hLevel'), hLevelLbl = $('hLevelLbl'), hScore = $('hScore'), hBlocks = $('hBlocks'),
+      hMoves = $('hMoves'), hTime = $('hTime'), timeCell = $('timeCell'), bMute = $('bMute'),
+      nameBox = $('nameBox'), nameIn = $('nameIn'), nameOk = $('nameOk');
+
+/* =====================================================================
+   AUDIO  (Web Audio API, no files)
+   ===================================================================== */
+let AC = null, master = null, muted = false;
+function audio() {
+  if (!AC) {
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain();
+      master.gain.value = 0.55;
+      master.connect(AC.destination);
+    } catch (e) { AC = null; }
+  }
+  if (AC && AC.state === 'suspended') { try { AC.resume(); } catch (e) {} }
+  return AC;
+}
+function tone(freq, dur, type, vol, freqEnd, delay) {
+  if (muted) return;
+  const a = audio(); if (!a) return;
+  const t = a.currentTime + (delay || 0);
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type || 'square';
+  o.frequency.setValueAtTime(freq, t);
+  if (freqEnd) o.frequency.exponentialRampToValueAtTime(freqEnd, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol || 0.08, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master);
+  o.start(t); o.stop(t + dur + 0.03);
+}
+const sfx = {
+  step()    { tone(210, 0.035, 'triangle', 0.03); },
+  push()    { tone(130, 0.10, 'square', 0.09, 65); tone(260, 0.05, 'triangle', 0.05, 150); },
+  bump()    { tone(95, 0.09, 'sawtooth', 0.06, 55); },
+  match(n)  {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    const cnt = Math.min(5, 3 + Math.floor(n / 2));
+    for (let i = 0; i < cnt; i++) {
+      tone(notes[i], 0.12, 'square', 0.085, null, i * 0.065);
+      tone(notes[i] / 2, 0.12, 'triangle', 0.07, null, i * 0.065);
+    }
+  },
+  clear()   {
+    const seq = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5, 1568];
+    seq.forEach((f, i) => {
+      tone(f, 0.16, 'square', 0.08, null, i * 0.11);
+      tone(f / 2, 0.16, 'triangle', 0.08, null, i * 0.11);
+    });
+  },
+  over()    {
+    [392, 370, 349, 330, 294, 262, 220, 165].forEach((f, i) =>
+      tone(f, 0.2, 'sawtooth', 0.07, f * 0.94, i * 0.13));
+  },
+  undo()    { tone(620, 0.12, 'triangle', 0.09, 300); },
+  restart() { tone(280, 0.16, 'square', 0.07, 700); },
+  warn()    { tone(880, 0.07, 'square', 0.05); },
+  start()   { [392, 523.25, 659.25, 784].forEach((f, i) => tone(f, 0.1, 'square', 0.07, null, i * 0.07)); },
+  win()     {
+    const seq = [523, 659, 784, 1047, 1319, 1047, 1319, 1568, 2093];
+    seq.forEach((f, i) => { tone(f, 0.18, 'square', 0.07, null, i * 0.12); tone(f / 2, 0.18, 'triangle', 0.07, null, i * 0.12); });
+  }
+};
+
+/* =====================================================================
+   SPRITES (pre-rendered, pixel perfect)
+   ===================================================================== */
+function mk(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  return [c, g];
+}
+function bitmap(g, rows, x, y, s, color) {
+  g.fillStyle = color;
+  for (let r = 0; r < rows.length; r++)
+    for (let c = 0; c < rows[r].length; c++)
+      if (rows[r][c] === '1') g.fillRect(x + c * s, y + r * s, s, s);
+}
+function makeBlockSprite(key, flash) {
+  const [o, g] = mk(T, T);
+  const c = COLORS[key];
+  const base  = flash ? '#ffffff' : c.base;
+  const light = flash ? '#ffffff' : c.light;
+  const dark  = flash ? '#b8c4ff' : c.dark;
+  // outline with chamfered corners
+  g.fillStyle = '#05060f';
+  g.fillRect(2, 4, T - 4, T - 8);
+  g.fillRect(4, 2, T - 8, T - 4);
+  // body + bevel
+  g.fillStyle = base;  g.fillRect(4, 4, T - 8, T - 8);
+  g.fillStyle = light; g.fillRect(4, 4, T - 8, 4); g.fillRect(4, 4, 4, T - 8);
+  g.fillStyle = dark;  g.fillRect(4, T - 8, T - 8, 4); g.fillRect(T - 8, 4, 4, T - 8);
+  // inner face
+  g.fillStyle = base;  g.fillRect(8, 8, T - 16, T - 16);
+  g.fillStyle = flash ? '#e6ebff' : c.dark;
+  g.globalAlpha = 0.35; g.fillRect(8, 8, T - 16, T - 16); g.globalAlpha = 1;
+  g.fillStyle = base;  g.fillRect(10, 10, T - 20, T - 20);
+  // icon (shadow + highlight)
+  const rows = ICONS[c.icon];
+  bitmap(g, rows, 12 + 2, 12 + 2, 4, dark);
+  bitmap(g, rows, 12, 12, 4, flash ? c.base : '#ffffff');
+  return o;
+}
+function makeWallSprite(outer) {
+  const [o, g] = mk(T, T);
+  const mortar = outer ? '#171a3c' : '#242a5e';
+  const brick  = outer ? '#3b4380' : '#5a66b4';
+  const hi     = outer ? '#566099' : '#8794e0';
+  const lo     = outer ? '#2a3062' : '#3b4488';
+  g.fillStyle = mortar; g.fillRect(0, 0, T, T);
+  g.save(); g.beginPath(); g.rect(0, 0, T, T); g.clip();
+  for (let r = 0; r < 4; r++) {
+    const y0 = r * 14, shift = (r % 2) ? 14 : 0;
+    for (let x0 = -shift; x0 < T; x0 += 28) {
+      g.fillStyle = brick; g.fillRect(x0 + 1, y0 + 1, 26, 12);
+      g.fillStyle = hi;    g.fillRect(x0 + 1, y0 + 1, 26, 2);
+      g.fillStyle = lo;    g.fillRect(x0 + 1, y0 + 11, 26, 2);
+    }
+  }
+  g.restore();
+  return o;
+}
+const blockSprite = {}, flashSprite = {};
+COLOR_KEYS.forEach(k => { blockSprite[k] = makeBlockSprite(k, false); flashSprite[k] = makeBlockSprite(k, true); });
+const wallOuter = makeWallSprite(true), wallInner = makeWallSprite(false);
+
+/* =====================================================================
+   ONLINE LEADERBOARD
+   One document per player at scores/<their id> in the page's shared
+   database. Each player can only write their own document. The page runs
+   fine without it (opened elsewhere, signed out, or view-only access).
+   ===================================================================== */
+const MAX_NAME = 10;
+const DAILY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+function cleanTyping(s) { return String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9 _.\-]/g, '').slice(0, MAX_NAME); }
+function sanitizeName(s) { return cleanTyping(s).replace(/\s+/g, ' ').trim(); }
+
+const lb = {
+  status: 'off',        // off | loading | ok | error
+  slow: false, db: null, uid: null, canWrite: null,
+  rows: [], ver: 0,
+  name: '', declined: false, pending: null, nameReturn: 'title',
+  sub: { state: 'idle', kind: '' }, tok: 0, queue: Promise.resolve()
+};
+try { lb.name = sanitizeName(localStorage.getItem('chromaPushName') || ''); } catch (e) {}
+
+// Plausibility limits: rows beyond what a puzzle can award are ignored (a document can be written by hand).
+const dailyInfoCache = {};
+function dailyInfo(date) {
+  if (!DAILY_KEY.test(date)) return null;
+  if (!dailyInfoCache[date]) {
+    const L = genDaily(date);
+    const pairs = (L.pairColors || []).length;
+    dailyInfoCache[date] = { label: L.label, max: pairs * 400 + L.time * 10 };
+  }
+  return dailyInfoCache[date];
+}
+const CLASSIC_MAX = LEVELS.reduce((sum, L) => {
+  let b = 0; L.map.forEach(r => { for (const ch of r) if (COLORS[ch]) b++; });
+  return sum + b * 200 + L.time * 10;
+}, 0);
+const isInt = v => typeof v === 'number' && Number.isInteger(v);
+function validDaily(e, date) {
+  const info = dailyInfo(date);
+  return !!(e && info && isInt(e.score) && e.score > 0 && e.score <= info.max && isInt(e.moves) && e.moves >= 0 && e.moves < 20000);
+}
+function validClassic(e) {
+  return !!(e && isInt(e.score) && e.score > 0 && e.score <= CLASSIC_MAX && isInt(e.levels) && e.levels >= 0 && e.levels <= LEVELS.length);
+}
+const bcache = {};
+function boardRows(kind, date) {
+  const key = kind + '|' + date;
+  if (bcache[key] && bcache[key].ver === lb.ver) return bcache[key].rows;
+  const out = [];
+  for (const r of lb.rows) {
+    const d = r.d || {};
+    const name = sanitizeName(d.name) || 'PLAYER';
+    if (kind === 'classic') {
+      if (validClassic(d.classic)) out.push({ id: r.id, name, score: d.classic.score, levels: d.classic.levels, moves: 0 });
+    } else {
+      const e = d.days && typeof d.days === 'object' ? d.days[date] : null;
+      if (validDaily(e, date)) out.push({ id: r.id, name, score: e.score, moves: e.moves, left: isInt(e.left) ? e.left : 0 });
+    }
+  }
+  out.sort((a, b) => b.score - a.score || a.moves - b.moves || (a.id < b.id ? -1 : 1));
+  bcache[key] = { ver: lb.ver, rows: out };
+  return out;
+}
+function myRank(kind, date) {
+  const rows = boardRows(kind, date);
+  const i = lb.uid ? rows.findIndex(r => r.id === lb.uid) : -1;
+  return { rank: i < 0 ? 0 : i + 1, total: rows.length, row: i < 0 ? null : rows[i] };
+}
+function canPost() { return !!(lb.db && lb.uid && lb.canWrite !== false); }
+
+async function writeRow(name, kind, p) {
+  const ref = lb.db.doc('scores/' + lb.uid);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const s = await ref.get();
+      if (kind === 'name' && !s.exists) return 'saved';
+      const cur = s.exists ? JSON.parse(JSON.stringify(s.data() || {})) : {};
+      let changed = cur.name !== name;
+      cur.name = name;
+      if (kind === 'daily' && DAILY_KEY.test(p.date)) {
+        if (!cur.days || typeof cur.days !== 'object' || Array.isArray(cur.days)) cur.days = {};
+        const prev = cur.days[p.date];
+        if (!prev || prev.score < p.score || (prev.score === p.score && prev.moves > p.moves)) {
+          cur.days[p.date] = { score: p.score, moves: p.moves, left: p.left }; changed = true;
+        }
+        const keys = Object.keys(cur.days).sort().reverse();
+        if (keys.length > 30) { keys.slice(30).forEach(k => delete cur.days[k]); changed = true; }
+      } else if (kind === 'classic') {
+        if (!cur.classic || cur.classic.score < p.score) { cur.classic = { score: p.score, levels: p.levels, t: Date.now() }; changed = true; }
+      }
+      if (changed) { cur.t = Date.now(); await ref.set(cur); }
+      return 'saved';
+    } catch (e) {
+      const c = e && e.code;
+      if (c === 'invalid_argument') { lb.canWrite = false; return 'denied'; }
+      if (c === 'quota_exceeded') return 'full';
+      if (c === 'unavailable' && attempt === 0) { await new Promise(r => setTimeout(r, 500 + Math.random() * 500)); continue; }
+      return 'failed';
+    }
+  }
+  return 'failed';
+}
+function post(kind, payload) {
+  if (!lb.db) { lb.sub = { state: 'offline', kind }; return; }
+  if (!canPost()) { lb.sub = { state: 'denied', kind }; return; }
+  if (!lb.name) {
+    if (lb.declined) { lb.sub = { state: 'skipped', kind }; return; }
+    lb.pending = () => post(kind, payload);
+    lb.sub = { state: 'name', kind };
+    openName(mode);
+    return;
+  }
+  const name = lb.name, tok = ++lb.tok;
+  lb.sub = { state: 'saving', kind };
+  lb.queue = lb.queue
+    .then(() => writeRow(name, kind, payload))
+    .then(r => { if (tok === lb.tok) lb.sub = { state: r, kind }; },
+          () => { if (tok === lb.tok) lb.sub = { state: 'failed', kind }; });
+}
+function subText() {
+  const s = lb.sub;
+  switch (s.state) {
+    case 'saving':  return ['POSTING SCORE...', '#9aa6e8'];
+    case 'saved': {
+      const r = myRank(s.kind, s.kind === 'daily' ? dailyDate : '');
+      return r.rank ? [(s.kind === 'daily' ? 'TODAY' : 'ALL-TIME') + ' RANK #' + r.rank + ' OF ' + r.total, '#8ff5ac'] : ['SCORE POSTED ONLINE', '#8ff5ac'];
+    }
+    case 'denied':  return ['VIEW-ONLY ACCESS: NOT POSTED', '#ff8f91'];
+    case 'offline': return ['OFFLINE: SCORE KEPT ON THIS DEVICE', '#9aa6e8'];
+    case 'skipped': return ['NO NAME SET (PRESS N ON TITLE)', '#9aa6e8'];
+    case 'full':    return ['ONLINE BOARD IS FULL', '#ff8f91'];
+    case 'failed':  return ['COULD NOT POST SCORE', '#ff8f91'];
+    case 'name':    return ['ENTER A NAME TO POST', '#ffd23f'];
+  }
+  return ['', '#ffffff'];
+}
+
+async function initOnline() {
+  try {
+    if (!window.claude || typeof window.claude.use !== 'function') return;
+    lb.status = 'loading';
+    setTimeout(() => { if (lb.status === 'loading') lb.slow = true; }, 10000);
+    const res = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+    const db = res[0], user = res[1];
+    if (!db) { lb.status = 'off'; return; }
+    lb.db = db;
+    if (user) { lb.uid = await user.id(); lb.canWrite = await user.can('data.write'); }
+    db.collection('scores').onSnapshot(snap => {
+      lb.rows = snap.docs.map(d => ({ id: d.id, d: d.data() || {} }));
+      lb.ver++; lb.status = 'ok';
+    }, err => { lb.status = 'error'; lb.err = err && err.code; });
+  } catch (e) { lb.status = lb.db ? 'error' : 'off'; }
+}
+
+/* ---- name entry (a real <input>, so phones get a keyboard) ---- */
+function openName(ret) {
+  lb.nameReturn = ret; mode = 'name';
+  nameIn.value = lb.name; nameBox.hidden = false;
+  setTimeout(() => { try { nameIn.focus(); nameIn.select(); } catch (e) {} }, 30);
+}
+function confirmName() {
+  const n = sanitizeName(nameIn.value);
+  if (!n) { shake = 0.2; sfx.bump(); return; }
+  const changed = n !== lb.name;
+  lb.name = n; lb.declined = false;
+  try { localStorage.setItem('chromaPushName', n); } catch (e) {}
+  nameBox.hidden = true; mode = lb.nameReturn;
+  const pend = lb.pending; lb.pending = null;
+  if (pend) pend();
+  else if (changed && canPost()) {
+    const tok = ++lb.tok;
+    lb.queue = lb.queue.then(() => writeRow(n, 'name', {})).then(() => {}, () => {});
+  }
+  sfx.start();
+}
+function cancelName() {
+  nameBox.hidden = true; mode = lb.nameReturn;
+  if (lb.pending) { lb.pending = null; lb.declined = true; lb.sub = { state: 'skipped', kind: lb.sub.kind }; }
+}
+
+/* ---- leaderboard screen ---- */
+let boardTab = 'today', boardReturn = 'title';
+const TABS = ['today', 'yesterday', 'alltime'];
+function yesterdayKey() { const d = new Date(); d.setDate(d.getDate() - 1); return dateKey(d); }
+function openBoard() {
+  boardReturn = mode;
+  boardTab = (mode === 'levelclear' || mode === 'gameover' || mode === 'victory') && gameKind === 'classic' ? 'alltime' : 'today';
+  mode = 'board';
+}
+function closeBoard() { mode = boardReturn; }
+function boardKey(k) {
+  const i = TABS.indexOf(boardTab);
+  if (k === 'ArrowLeft' || k === 'a') boardTab = TABS[(i + 2) % 3];
+  else if (k === 'ArrowRight' || k === 'd' || k === 'Tab') boardTab = TABS[(i + 1) % 3];
+  else if (k === '1') boardTab = TABS[0];
+  else if (k === '2') boardTab = TABS[1];
+  else if (k === '3') boardTab = TABS[2];
+  else if (k === 'Escape' || k === 'Enter' || k === ' ' || k === 't' || k === 'l') closeBoard();
+}
+
+/* =====================================================================
+   GAME STATE
+   ===================================================================== */
+let mode = 'title';          // title | play | paused | levelclear | gameover | victory
+let phase = 'idle';          // idle | move | clear   (only meaningful in play)
+let levelIdx = 0, score = 0, levelStartScore = 0, timeLeft = 90, remain = 0;
+let hi = 0, newHi = false, timeBonus = 0;
+try { hi = +localStorage.getItem('chromaPushHi') || 0; } catch (e) {}
+
+let gameKind = 'classic';    // classic | daily
+let curLevel = LEVELS[0];
+let moves = 0, dailyDate = '', dailyLevel = null, dailyNew = false, copiedT = 0, zones = [];
+let dailyData = {};          // { 'YYYY-MM-DD': { score, moves, left } }  (best result per day)
+try { dailyData = JSON.parse(localStorage.getItem('chromaPushDaily') || '{}') || {}; } catch (e) { dailyData = {}; }
+
+const MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+const WEEKDAYS = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
+function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+function dateKey(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+function dateLabel(ds) {
+  const p = ds.split('-').map(Number);
+  return WEEKDAYS[new Date(p[0], p[1] - 1, p[2]).getDay()] + ' ' + p[2] + ' ' + MONTHS[p[1] - 1];
+}
+function dateShort(ds) { return ds ? (+ds.slice(8)) + ' ' + MONTHS[+ds.slice(5, 7) - 1] : ''; }
+function todaysDaily() {
+  const k = dateKey(new Date());
+  if (!dailyLevel || dailyLevel.date !== k) dailyLevel = genDaily(k);
+  return dailyLevel;
+}
+function dailyStreak() {
+  const d = new Date();
+  if (!dailyData[dateKey(d)]) d.setDate(d.getDate() - 1);   // today not done yet: streak is still alive
+  let n = 0;
+  while (dailyData[dateKey(d)]) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+
+let walls = [], blocks = [], bg = null;
+let p = { x: 1, y: 1, dx: 0, dy: 1 };
+let anim = null;             // { t, fx, fy, push:{x0,y0,x1,y1}|null }
+let flashing = [], flashSet = null, clearT = 0, clearGroups = 1;
+let undoStack = [];
+let particles = [], floaters = [];
+let shake = 0, bump = null, blockedCD = 0, bannerT = 0;
+let held = [], queued = null, pendingAction = null;
+let lastSec = 999, now = 0;
+
+const DIRS = {
+  ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
+  w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0]
+};
+
+function buildBg() {
+  const [c, g] = mk(SIZE, SIZE);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const px = x * T, py = y * T;
+    if (walls[y][x]) {
+      const outer = (x === 0 || y === 0 || x === N - 1 || y === N - 1);
+      g.drawImage(outer ? wallOuter : wallInner, px, py);
+    } else {
+      g.fillStyle = ((x + y) % 2) ? '#171c44' : '#121638';
+      g.fillRect(px, py, T, T);
+      g.fillStyle = 'rgba(120,140,255,0.08)';
+      g.fillRect(px, py, T, 2); g.fillRect(px, py, 2, T);
+      g.fillStyle = 'rgba(143,182,255,0.10)';
+      g.fillRect(px + T / 2 - 2, py + T / 2 - 2, 4, 4);
+      // soft shadow under walls
+      g.fillStyle = 'rgba(0,0,0,0.32)';
+      if (y > 0 && walls[y - 1][x]) g.fillRect(px, py, T, 7);
+      if (x > 0 && walls[y][x - 1]) g.fillRect(px, py, 7, T);
+    }
+  }
+  bg = c;
+}
+
+function setupLevel(i) { levelIdx = i; gameKind = 'classic'; loadLevel(LEVELS[i]); }
+function loadLevel(L) {
+  curLevel = L;
+  walls = []; blocks = []; remain = 0;
+  for (let y = 0; y < N; y++) {
+    walls[y] = []; blocks[y] = [];
+    for (let x = 0; x < N; x++) {
+      const ch = L.map[y][x];
+      walls[y][x] = ch === '#';
+      blocks[y][x] = null;
+      if (ch === 'P') p = { x, y, dx: 0, dy: 1 };
+      else if (COLORS[ch]) { blocks[y][x] = ch; remain++; }
+    }
+  }
+  levelStartScore = score;
+  timeLeft = L.time;
+  moves = 0;
+  lb.sub = { state: 'idle', kind: '' };
+  lastSec = 999;
+  phase = 'idle'; anim = null; flashing = []; flashSet = null; clearT = 0;
+  undoStack = []; particles = []; floaters = [];
+  shake = 0; bump = null; blockedCD = 0; pendingAction = null; queued = null;
+  bannerT = 2.2;
+  buildBg();
+}
+
+function saveHi() {
+  if (score > hi) {
+    hi = score; newHi = true;
+    try { localStorage.setItem('chromaPushHi', String(hi)); } catch (e) {}
+  }
+}
+
+/* =====================================================================
+   GAME FLOW
+   ===================================================================== */
+function startGame()   { score = 0; newHi = false; setupLevel(0); mode = 'play'; sfx.start(); }
+function startDaily() {
+  const L = todaysDaily();
+  dailyDate = L.date; gameKind = 'daily';
+  score = 0; newHi = false; dailyNew = false;
+  loadLevel(L); mode = 'play'; sfx.start();
+}
+function toTitle()     { score = 0; setupLevel(0); mode = 'title'; }
+function retryLevel()  { score = levelStartScore; loadLevel(curLevel); mode = 'play'; sfx.restart(); }
+function restartLevel() {
+  if (mode !== 'play' && mode !== 'paused') return;
+  score = levelStartScore; loadLevel(curLevel); mode = 'play'; sfx.restart();
+}
+function nextLevel() {
+  if (levelIdx + 1 >= LEVELS.length) { mode = 'victory'; sfx.win(); confetti(60); return; }
+  setupLevel(levelIdx + 1); mode = 'play'; sfx.start();
+}
+function pauseToggle() {
+  if (mode === 'play') mode = 'paused';
+  else if (mode === 'paused') mode = 'play';
+}
+function gameOver() {
+  mode = 'gameover'; sfx.over();
+  if (gameKind === 'classic') { saveHi(); if (score > 0) post('classic', { score: score, levels: levelIdx }); }
+}
+function recordDaily() {
+  const prev = dailyData[dailyDate];
+  dailyNew = !prev || score > prev.score;
+  if (dailyNew) dailyData[dailyDate] = { score: score, moves: moves, left: Math.ceil(timeLeft) };
+  try { localStorage.setItem('chromaPushDaily', JSON.stringify(dailyData)); } catch (e) {}
+}
+function levelComplete() {
+  mode = 'levelclear';
+  timeBonus = Math.ceil(timeLeft) * 10;
+  score += timeBonus;
+  if (gameKind === 'daily') recordDaily(); else saveHi();
+  sfx.clear();
+  confetti(40);
+  if (gameKind === 'daily') post('daily', { date: dailyDate, score: score, moves: moves, left: Math.ceil(timeLeft) });
+  else post('classic', { score: score, levels: levelIdx + 1 });
+}
+function resultText() {
+  const rk = lb.status === 'ok' ? myRank('daily', dailyDate) : null;
+  const rankLine = rk && rk.rank ? '\nOnline rank #' + rk.rank + ' of ' + rk.total : '';
+  const sq = { R: '🟥', B: '🟦', G: '🟩', Y: '🟨', V: '🟪' };
+  const row = (curLevel.pairColors || []).map(c => sq[c] || '').join('');
+  return 'CHROMA PUSH DAILY ' + dailyDate + ' (' + curLevel.label + ')\n' + row + '\n' +
+         'Score ' + score + ' | ' + moves + ' moves | ' + Math.ceil(timeLeft) + 's left\n' +
+         'Streak ' + dailyStreak() + rankLine;
+}
+function copyResult() {
+  const s = resultText();
+  const done = () => { copiedT = 2; };
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = s; ta.style.cssText = 'position:fixed;opacity:0;left:-999px';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta); done();
+    } catch (e) {}
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(done, fallback);
+  else fallback();
+}
+function confirmAction() {
+  if (mode === 'title') startGame();
+  else if (mode === 'levelclear') { if (gameKind === 'daily') toTitle(); else nextLevel(); }
+  else if (mode === 'gameover') retryLevel();
+  else if (mode === 'victory') toTitle();
+  else if (mode === 'paused') pauseToggle();
+}
+
+/* ---- undo ---- */
+function pushUndo() {
+  undoStack.push({
+    px: p.x, py: p.y, dx: p.dx, dy: p.dy,
+    blocks: blocks.map(r => r.slice()), score: score, remain: remain, moves: moves
+  });
+  if (undoStack.length > 400) undoStack.shift();
+}
+function doUndo() {
+  const s = undoStack.pop();
+  if (!s) { sfx.bump(); return; }
+  p.x = s.px; p.y = s.py; p.dx = s.dx; p.dy = s.dy;
+  blocks = s.blocks; score = s.score; remain = s.remain; moves = s.moves;
+  anim = null; phase = 'idle'; flashing = []; flashSet = null;
+  sfx.undo();
+}
+
+/* ---- movement ---- */
+function tryMove(dx, dy) {
+  p.dx = dx; p.dy = dy;
+  const nx = p.x + dx, ny = p.y + dy;
+  if (nx < 0 || ny < 0 || nx >= N || ny >= N || walls[ny][nx]) {
+    blockedCD = 0.14; bump = { dx, dy, t: 0.12 }; sfx.bump(); return;
+  }
+  let push = null;
+  if (blocks[ny][nx]) {
+    const bx = nx + dx, by = ny + dy;
+    if (bx < 0 || by < 0 || bx >= N || by >= N || walls[by][bx] || blocks[by][bx]) {
+      blockedCD = 0.18; bump = { dx, dy, t: 0.14 }; shake = 0.16; sfx.bump(); return;
+    }
+    pushUndo();
+    blocks[by][bx] = blocks[ny][nx];
+    blocks[ny][nx] = null;
+    push = { x0: nx, y0: ny, x1: bx, y1: by };
+    sfx.push();
+  } else {
+    pushUndo();
+    sfx.step();
+  }
+  moves++;
+  anim = { t: 0, fx: p.x, fy: p.y, push };
+  p.x = nx; p.y = ny;
+  phase = 'move';
+}
+
+/* ---- matching ---- */
+function checkMatches() {
+  const list = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const c = blocks[y][x];
+    if (!c) continue;
+    if (blocks[y][x + 1] === c || blocks[y][x - 1] === c ||
+        (blocks[y - 1] && blocks[y - 1][x] === c) ||
+        (blocks[y + 1] && blocks[y + 1][x] === c)) list.push({ x, y, c });
+  }
+  if (!list.length) return;
+  // count separate groups for the combo bonus
+  const key = (x, y) => x + ',' + y;
+  flashSet = new Set(list.map(b => key(b.x, b.y)));
+  const seen = new Set(); let groups = 0;
+  for (const b of list) {
+    if (seen.has(key(b.x, b.y))) continue;
+    groups++;
+    const st = [b]; seen.add(key(b.x, b.y));
+    while (st.length) {
+      const q = st.pop();
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(([ax, ay]) => {
+        const k = key(q.x + ax, q.y + ay);
+        if (flashSet.has(k) && !seen.has(k) && blocks[q.y + ay][q.x + ax] === q.c) {
+          seen.add(k); st.push({ x: q.x + ax, y: q.y + ay, c: q.c });
+        }
+      });
+    }
+  }
+  flashing = list; clearGroups = groups; clearT = 0; phase = 'clear';
+  sfx.match(list.length);
+}
+function finishClear() {
+  let sx = 0, sy = 0;
+  for (const b of flashing) {
+    blocks[b.y][b.x] = null; remain--;
+    sx += b.x; sy += b.y;
+    burst((b.x + 0.5) * T, (b.y + 0.5) * T, COLORS[b.c]);
+  }
+  const pts = flashing.length * 100 + (clearGroups - 1) * 200;
+  score += pts;
+  floaters.push({ x: (sx / flashing.length + 0.5) * T, y: (sy / flashing.length + 0.5) * T, s: '+' + pts, life: 1.1 });
+  flashing = []; flashSet = null; phase = 'idle';
+  if (remain <= 0) levelComplete();
+}
+
+/* ---- particles ---- */
+function burst(x, y, col) {
+  for (let i = 0; i < 16; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 170;
+    particles.push({
+      x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40,
+      life: 0.5 + Math.random() * 0.4, max: 0.9,
+      c: Math.random() < 0.5 ? col.base : col.light, s: 4 + (Math.random() * 3 | 0) * 2
+    });
+  }
+}
+function confetti(n) {
+  const cols = ['#ff8f91', '#9cc1ff', '#8ff5ac', '#fff39a', '#dcb2ff', '#ffffff'];
+  for (let i = 0; i < n; i++) {
+    particles.push({
+      x: Math.random() * SIZE, y: -10 - Math.random() * 80,
+      vx: (Math.random() - 0.5) * 80, vy: 80 + Math.random() * 160,
+      life: 2.5 + Math.random() * 1.5, max: 4, c: cols[i % cols.length], s: 6, g: 20
+    });
+  }
+}
+
+/* =====================================================================
+   INPUT
+   ===================================================================== */
+window.addEventListener('keydown', e => {
+  if (e.target === nameIn) return;
+  const k = (e.key && e.key.length === 1) ? e.key.toLowerCase() : e.key;
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','Enter','Escape'].indexOf(k) >= 0) e.preventDefault();
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  audio();
+  if (mode === 'board') { if (!e.repeat) boardKey(k); if (k === 'Tab') e.preventDefault(); return; }
+  if (mode === 'name') { if (k === 'Enter') confirmName(); else if (k === 'Escape') cancelName(); else nameIn.focus(); return; }
+  if (mode === 'title' && k === 'd') { if (!e.repeat) startDaily(); return; }
+  if (mode === 'title' && k === 'n') { if (!e.repeat) openName('title'); return; }
+  if (k === 'l' && (mode === 'title' || mode === 'levelclear' || mode === 'gameover' || mode === 'victory')) { if (!e.repeat) openBoard(); return; }
+  if (DIRS[k]) {
+    if (held.indexOf(k) < 0) held.push(k);
+    if (!e.repeat) queued = k;
+    return;
+  }
+  if (k === 'z' || k === 'u') { if (mode === 'play') pendingAction = 'undo'; return; }
+  if (e.repeat) return;
+  if (k === 'm') { toggleMute(); return; }
+  if (k === 'c') { if (mode === 'levelclear' && gameKind === 'daily') copyResult(); return; }
+  if (k === 't') { if (mode === 'paused' || mode === 'gameover' || mode === 'levelclear') toTitle(); return; }
+  if (k === 'Enter' || k === ' ') { confirmAction(); return; }
+  if (k === 'r') { if (mode === 'play' || mode === 'paused') restartLevel(); return; }
+  if (k === 'p' || k === 'Escape') {
+    if (mode === 'play' || mode === 'paused') pauseToggle();
+    else if (k === 'Escape' && (mode === 'gameover' || mode === 'levelclear' || mode === 'victory')) toTitle();
+  }
+});
+window.addEventListener('keyup', e => {
+  const k = (e.key && e.key.length === 1) ? e.key.toLowerCase() : e.key;
+  const i = held.indexOf(k);
+  if (i >= 0) held.splice(i, 1);
+});
+window.addEventListener('blur', () => { held = []; if (mode === 'play') mode = 'paused'; });
+
+function toggleMute() {
+  muted = !muted;
+  bMute.innerHTML = 'M &middot; SOUND ' + (muted ? 'OFF' : 'ON');
+  if (!muted) { audio(); tone(660, 0.08, 'square', 0.06); }
+}
+function dirKey(dx, dy) { return dx === 1 ? 'ArrowRight' : dx === -1 ? 'ArrowLeft' : dy === 1 ? 'ArrowDown' : 'ArrowUp'; }
+
+// name entry box
+nameIn.addEventListener('input', () => { const v = cleanTyping(nameIn.value); if (v !== nameIn.value) nameIn.value = v; });
+nameIn.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); confirmName(); }
+  else if (e.key === 'Escape') { e.preventDefault(); cancelName(); }
+});
+nameOk.addEventListener('click', () => { audio(); confirmName(); });
+
+// buttons
+const btn = (id, fn) => $(id).addEventListener('click', ev => { audio(); fn(); ev.currentTarget.blur(); });
+btn('bUndo',    () => { if (mode === 'play') pendingAction = 'undo'; });
+btn('bRestart', () => restartLevel());
+btn('bPause',   () => pauseToggle());
+btn('bMute',    () => toggleMute());
+
+// touch: swipe to move, tap to confirm
+let tStart = null;
+cv.addEventListener('touchstart', e => {
+  audio();
+  const t = e.changedTouches[0]; tStart = { x: t.clientX, y: t.clientY };
+  e.preventDefault();
+}, { passive: false });
+cv.addEventListener('touchend', e => {
+  if (!tStart) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - tStart.x, dy = t.clientY - tStart.y;
+  tStart = null; e.preventDefault();
+  if (Math.hypot(dx, dy) < 18) { tapAt(t.clientX, t.clientY); return; }
+  if (mode !== 'play') return;
+  queued = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy > 0 ? 'ArrowDown' : 'ArrowUp');
+}, { passive: false });
+// taps/clicks on on-canvas buttons (zones are rebuilt every frame by the draw code)
+function tapAt(cx, cy) {
+  const r = cv.getBoundingClientRect();
+  const x = (cx - r.left) * SIZE / r.width, y = (cy - r.top) * SIZE / r.height;
+  for (const z of zones) {
+    if (x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h) { z.fn(); return; }
+  }
+  if (mode !== 'title' && mode !== 'play' && mode !== 'board' && mode !== 'name') confirmAction();
+}
+cv.addEventListener('click', e => { audio(); tapAt(e.clientX, e.clientY); });
+
+/* =====================================================================
+   UPDATE
+   ===================================================================== */
+function update(dt) {
+  // cosmetics always run
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const q = particles[i];
+    q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += (q.g === undefined ? 420 : q.g) * dt;
+    if (q.life <= 0) particles.splice(i, 1);
+  }
+  for (let i = floaters.length - 1; i >= 0; i--) {
+    floaters[i].life -= dt; floaters[i].y -= 34 * dt;
+    if (floaters[i].life <= 0) floaters.splice(i, 1);
+  }
+  if (shake > 0) shake = Math.max(0, shake - dt);
+  if (bump) { bump.t -= dt; if (bump.t <= 0) bump = null; }
+  if (blockedCD > 0) blockedCD -= dt;
+  if (copiedT > 0) copiedT -= dt;
+  if (mode === 'victory' && Math.random() < dt * 14) confetti(1);
+  if (mode !== 'play') return;
+
+  if (bannerT > 0) bannerT -= dt;
+
+  // timer
+  timeLeft -= dt;
+  const sec = Math.ceil(timeLeft);
+  if (sec !== lastSec) { lastSec = sec; if (sec <= 10 && sec > 0) sfx.warn(); }
+  if (timeLeft <= 0) { timeLeft = 0; gameOver(); return; }
+
+  if (phase === 'move') {
+    anim.t += dt;
+    if (anim.t >= MOVE_DUR) { anim = null; phase = 'idle'; checkMatches(); }
+  } else if (phase === 'clear') {
+    clearT += dt;
+    if (clearT >= CLEAR_DUR) finishClear();
+  }
+
+  if (mode === 'play' && phase === 'idle') {
+    if (pendingAction === 'undo') { pendingAction = null; doUndo(); }
+    else if (blockedCD <= 0) {
+      const k = held.length ? held[held.length - 1] : queued;
+      queued = null;
+      if (k && DIRS[k]) tryMove(DIRS[k][0], DIRS[k][1]);
+    }
+  }
+}
+
+/* =====================================================================
+   DRAWING
+   ===================================================================== */
+function txt(s, x, y, size, color, align, shadow) {
+  ctx.font = 'bold ' + size + 'px "Courier New", ui-monospace, Menlo, Consolas, monospace';
+  ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle';
+  if (shadow !== null) {
+    const o = Math.max(2, (size / 9) | 0);
+    ctx.fillStyle = shadow || '#000'; ctx.fillText(s, x + o, y + o);
+  }
+  ctx.fillStyle = color; ctx.fillText(s, x, y);
+}
+function panel(x, y, w, h) {
+  ctx.fillStyle = '#000';    ctx.fillRect(x - 6, y - 6, w + 12, h + 12);
+  ctx.fillStyle = '#8fb6ff'; ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
+  ctx.fillStyle = '#10143a'; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#242c80'; ctx.fillRect(x, y, w, 4); ctx.fillRect(x, y, 4, h);
+  ctx.fillStyle = '#080a22'; ctx.fillRect(x, y + h - 4, w, 4); ctx.fillRect(x + w - 4, y, 4, h);
+}
+function pad6(n) { return String(n).padStart(6, '0'); }
+
+function drawPlayer(px, py) {
+  const bob = Math.round(Math.sin(now * 6) * 1.5);
+  const x = Math.round(px), y = Math.round(py);
+  const bx = x + 10, by = y + 14 + bob, w = 36, h = 30;
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x + 12, y + 48, 32, 5);
+  // antenna
+  ctx.fillStyle = '#05060f'; ctx.fillRect(bx + w / 2 - 2, by - 10, 4, 10);
+  ctx.fillStyle = '#ffd23f'; ctx.fillRect(bx + w / 2 - 4, by - 14, 8, 6);
+  // feet
+  ctx.fillStyle = '#05060f';
+  ctx.fillRect(bx + 3, by + h, 12, 6); ctx.fillRect(bx + w - 15, by + h, 12, 6);
+  // body outline (chamfered) and body
+  ctx.fillStyle = '#05060f';
+  ctx.fillRect(bx - 3, by, w + 6, h); ctx.fillRect(bx, by - 3, w, h + 6);
+  ctx.fillStyle = '#38d9ff'; ctx.fillRect(bx, by, w, h);
+  ctx.fillStyle = '#b4f4ff'; ctx.fillRect(bx, by, w, 3); ctx.fillRect(bx, by, 3, h);
+  ctx.fillStyle = '#1593b5'; ctx.fillRect(bx, by + h - 3, w, 3); ctx.fillRect(bx + w - 3, by, 3, h);
+  // visor
+  ctx.fillStyle = '#0a1a33'; ctx.fillRect(bx + 5, by + 7, w - 10, 14);
+  // eyes (look in the facing direction)
+  const blink = (Math.floor(now * 1.3) % 5 === 0) && (now * 10 % 1 < 0.5);
+  const ex = [bx + 8, bx + w - 16];
+  ctx.fillStyle = '#ffffff';
+  ex.forEach(e => ctx.fillRect(e, by + 9, 8, blink ? 2 : 10));
+  if (!blink) {
+    ctx.fillStyle = '#05060f';
+    ex.forEach(e => ctx.fillRect(e + 2 + p.dx * 2, by + 12 + p.dy * 2, 4, 4));
+  }
+}
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function drawBoard() {
+  ctx.save();
+  if (shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * 7), Math.round((Math.random() - 0.5) * 7));
+  ctx.drawImage(bg, 0, 0);
+
+  const mt = anim ? Math.min(1, anim.t / MOVE_DUR) : 1;
+  // blocks
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const c = blocks[y][x];
+    if (!c) continue;
+    let px = x * T, py = y * T;
+    if (anim && anim.push && anim.push.x1 === x && anim.push.y1 === y) {
+      px = lerp(anim.push.x0, anim.push.x1, mt) * T;
+      py = lerp(anim.push.y0, anim.push.y1, mt) * T;
+    }
+    px = Math.round(px); py = Math.round(py);
+    // drop shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(px + 5, py + 6, T - 8, T - 6);
+    if (phase === 'clear' && flashSet && flashSet.has(x + ',' + y)) {
+      const on = Math.floor(clearT / 0.06) % 2 === 0;
+      const k = Math.max(0, Math.min(1, (clearT - 0.32) / 0.13));
+      const sz = Math.round(T * (1 - k));
+      ctx.drawImage(on ? flashSprite[c] : blockSprite[c], px + (T - sz) / 2, py + (T - sz) / 2, sz, sz);
+    } else {
+      ctx.drawImage(blockSprite[c], px, py);
+    }
+  }
+  // player
+  let ppx = p.x * T, ppy = p.y * T;
+  if (anim) { ppx = lerp(anim.fx, p.x, mt) * T; ppy = lerp(anim.fy, p.y, mt) * T; }
+  if (bump) {
+    const a = Math.sin((1 - bump.t / 0.14) * Math.PI) * 6;
+    ppx += bump.dx * a; ppy += bump.dy * a;
+  }
+  drawPlayer(ppx, ppy);
+
+  // particles
+  for (const q of particles) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, q.life / (q.max * 0.5)));
+    ctx.fillStyle = q.c;
+    ctx.fillRect(Math.round(q.x), Math.round(q.y), q.s, q.s);
+  }
+  ctx.globalAlpha = 1;
+  // floating score text
+  for (const f of floaters) {
+    ctx.globalAlpha = Math.min(1, f.life * 2);
+    txt(f.s, f.x, f.y, 26, '#ffd23f', 'center');
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // level banner
+  if (mode === 'play' && bannerT > 0) {
+    ctx.globalAlpha = Math.min(1, bannerT * 2);
+    ctx.fillStyle = 'rgba(5,6,20,0.82)'; ctx.fillRect(0, SIZE / 2 - 44, SIZE, 88);
+    ctx.fillStyle = '#8fb6ff'; ctx.fillRect(0, SIZE / 2 - 44, SIZE, 3); ctx.fillRect(0, SIZE / 2 + 41, SIZE, 3);
+    if (gameKind === 'daily') {
+      txt('DAILY CHALLENGE', SIZE / 2, SIZE / 2 - 14, 34, '#ffd23f');
+      txt(dateLabel(dailyDate) + ' - ' + curLevel.label, SIZE / 2, SIZE / 2 + 22, 22, '#ffffff');
+    } else {
+      txt('LEVEL ' + (levelIdx + 1), SIZE / 2, SIZE / 2 - 14, 34, '#ffd23f');
+      txt(curLevel.name, SIZE / 2, SIZE / 2 + 22, 24, '#ffffff');
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+function dim(a) { ctx.fillStyle = 'rgba(4,5,18,' + a + ')'; ctx.fillRect(0, 0, SIZE, SIZE); }
+function blinkOn(rate) { return Math.floor(now * (rate || 2)) % 2 === 0; }
+
+function menuButton(x, y, w, h, title, sub, col, hot, fn, ts) {
+  ctx.fillStyle = '#000';    ctx.fillRect(x - 4, y - 4, w + 8, h + 8);
+  ctx.fillStyle = hot ? col : '#6f7de8'; ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+  ctx.fillStyle = '#1b2160'; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#2b3490'; ctx.fillRect(x, y, w, 3); ctx.fillRect(x, y, 3, h);
+  ctx.fillStyle = '#0a0d2b'; ctx.fillRect(x, y + h - 3, w, 3); ctx.fillRect(x + w - 3, y, 3, h);
+  txt(title, x + w / 2, y + (sub ? h * 0.34 : h / 2), ts || 20, col);
+  if (sub) txt(sub, x + w / 2, y + h * 0.73, Math.round((ts || 20) * 0.65), '#c8d0ff');
+  zones.push({ x: x - 4, y: y - 4, w: w + 8, h: h + 8, fn: fn });
+}
+
+function drawSub(y) {
+  if (lb.sub.state === 'idle') return;
+  const t = subText();
+  if (t[0]) txt(t[0], SIZE / 2, y, 15, t[1]);
+}
+function drawLbRow(rank, r, y, isDaily) {
+  const me = !!lb.uid && r.id === lb.uid;
+  if (me) { ctx.fillStyle = '#2b3490'; ctx.fillRect(48, y - 13, 464, 26); }
+  const rc = rank === 1 ? '#ffd23f' : rank === 2 ? '#d7dcf0' : rank === 3 ? '#e0955a' : '#9aa6e8';
+  txt('#' + rank, 62, y, 16, rc, 'left');
+  txt(r.name, 114, y, 18, me ? '#ffd23f' : '#ffffff', 'left');
+  txt(isDaily ? String(r.moves) : r.levels + '/' + LEVELS.length, 376, y, 15, '#9aa6e8', 'right');
+  txt(pad6(r.score), 498, y, 18, '#8ff5ac', 'right');
+}
+function drawLeaderboard() {
+  dim(0.94);
+  panel(36, 24, 488, 512);
+  txt('LEADERBOARD', SIZE / 2, 58, 34, '#ffd23f', 'center', '#8c6d00');
+  const tabs = [['today', 'TODAY'], ['yesterday', 'YESTERDAY'], ['alltime', 'ALL-TIME']];
+  tabs.forEach((t, i) => menuButton(56 + i * 152, 84, 144, 30, t[1], null, boardTab === t[0] ? '#ffd23f' : '#ffffff', boardTab === t[0], () => { boardTab = t[0]; }, 14));
+  const isDaily = boardTab !== 'alltime';
+  const date = boardTab === 'yesterday' ? yesterdayKey() : dateKey(new Date());
+  const info = isDaily ? dailyInfo(date) : null;
+  txt(isDaily ? 'DAILY ' + dateLabel(date) + (info ? ' - ' + info.label : '') : 'CLASSIC MODE - BEST RUN', SIZE / 2, 144, 15, '#8fb6ff');
+  txt('NAME', 114, 166, 12, '#9aa6e8', 'left', null);
+  txt(isDaily ? 'MOVES' : 'LEVELS', 376, 166, 12, '#9aa6e8', 'right', null);
+  txt('SCORE', 498, 166, 12, '#9aa6e8', 'right', null);
+  ctx.fillStyle = '#242c80'; ctx.fillRect(48, 176, 464, 3);
+
+  let status = '', stCol = '#9aa6e8';
+  if (lb.status === 'ok') {
+    const rows = boardRows(isDaily ? 'daily' : 'classic', date);
+    const y0 = 195, dy = 25;
+    if (!rows.length) {
+      txt('NO SCORES YET', SIZE / 2, 270, 22, '#ffffff');
+      txt('BE THE FIRST ON THE BOARD!', SIZE / 2, 304, 15, '#8ff5ac');
+    }
+    rows.slice(0, 10).forEach((r, i) => drawLbRow(i + 1, r, y0 + i * dy, isDaily));
+    const me = myRank(isDaily ? 'daily' : 'classic', date);
+    if (me.rank > 10) { txt('. . .', SIZE / 2, 441, 14, '#9aa6e8'); drawLbRow(me.rank, me.row, 463, isDaily); }
+    if (lb.canWrite === false) { status = 'VIEW-ONLY ACCESS: YOU CAN READ BUT NOT POST'; stCol = '#ff8f91'; }
+    else if (!lb.uid) { status = 'SIGN IN TO POST YOUR SCORES'; stCol = '#ff8f91'; }
+    else if (!lb.name) { status = 'PRESS N ON TITLE TO SET YOUR NAME'; stCol = '#ffd23f'; }
+    else status = rows.length + (rows.length === 1 ? ' PLAYER' : ' PLAYERS') + ' - YOU ARE ' + lb.name;
+  } else if (lb.status === 'loading') {
+    txt(lb.slow ? 'STILL TRYING TO REACH THE SCORES...' : 'LOADING SCORES...', SIZE / 2, 280, 18, '#ffffff');
+  } else if (lb.status === 'error') {
+    txt('COULD NOT LOAD THE ONLINE SCORES', SIZE / 2, 270, 18, '#ff8f91');
+    txt('TRY AGAIN LATER', SIZE / 2, 300, 15, '#9aa6e8');
+  } else {
+    txt('ONLINE BOARDS ARE OFFLINE', SIZE / 2, 236, 20, '#ffffff');
+    txt('THEY WORK ON THE PUBLISHED PAGE', SIZE / 2, 268, 14, '#9aa6e8');
+    txt('WHEN SIGNED IN.', SIZE / 2, 288, 14, '#9aa6e8');
+    txt('ON THIS DEVICE', SIZE / 2, 338, 14, '#8fb6ff');
+    txt('CLASSIC HI-SCORE  ' + pad6(hi), SIZE / 2, 366, 18, '#ffffff');
+    const rec = dailyData[dateKey(new Date())];
+    txt("TODAY'S DAILY  " + (rec ? pad6(rec.score) : '-'), SIZE / 2, 396, 18, '#ffffff');
+    txt('DAILY STREAK  ' + dailyStreak(), SIZE / 2, 426, 18, '#ffffff');
+  }
+  if (status) txt(status, SIZE / 2, 485, 12, stCol, 'center', null);
+  menuButton(190, 497, 180, 28, 'ESC - BACK', null, '#ffffff', false, closeBoard, 14);
+}
+function drawNameEntry() {
+  dim(0.88);
+  panel(80, 160, 400, 250);
+  txt('ENTER YOUR NAME', SIZE / 2, 204, 30, '#ffd23f', 'center', '#8c6d00');
+  txt('FOR THE ONLINE LEADERBOARD', SIZE / 2, 238, 14, '#9aa6e8');
+  txt('A-Z 0-9 - UP TO ' + MAX_NAME + ' CHARACTERS', SIZE / 2, 338, 13, '#9aa6e8');
+  txt('ENTER - SAVE    ESC - SKIP', SIZE / 2, 374, 16, '#ffffff');
+}
+
+function drawTitle() {
+  dim(0.88);
+  const letters = 'CHROMA';
+  for (let i = 0; i < letters.length; i++) {
+    const col = COLORS[COLOR_KEYS[i % 5]];
+    const x = SIZE / 2 + (i - 2.5) * 58, y = 62 + Math.round(Math.sin(now * 3 + i) * 4);
+    txt(letters[i], x, y, 68, col.light, 'center', col.dark);
+  }
+  txt('PUSH', SIZE / 2, 128, 54, '#ffffff', 'center', '#3d7cf0');
+  // sprite row
+  for (let i = 0; i < 5; i++) {
+    const x = SIZE / 2 + (i - 2) * 70 - T / 2;
+    const y = 160 + Math.round(Math.sin(now * 4 + i * 1.2) * 5);
+    ctx.drawImage(blockSprite[COLOR_KEYS[i]], Math.round(x), y);
+  }
+  txt('PUSH BLOCKS NEXT TO EACH OTHER.', SIZE / 2, 246, 16, '#e9edff');
+  txt('SAME COLOUR + TOUCHING = POOF!', SIZE / 2, 268, 16, '#8ff5ac');
+  txt('ARROWS/WASD MOVE  Z UNDO  R RESTART  P PAUSE', SIZE / 2, 298, 13, '#9aa6e8');
+
+  menuButton(90, 314, 380, 50, 'ENTER - CLASSIC MODE', '6 LEVELS - BEAT THE CLOCK', '#ffffff', false, startGame);
+  const L = todaysDaily(), rec = dailyData[L.date];
+  const sub = dateLabel(L.date) + ' - ' + L.label + (rec ? ' - BEST ' + pad6(rec.score) : ' - NEW!');
+  menuButton(90, 378, 380, 58, 'D - DAILY CHALLENGE', sub, '#ffd23f', !rec && blinkOn(2.5), startDaily);
+  const lsub = lb.status === 'ok' ? lb.rows.length + (lb.rows.length === 1 ? ' PLAYER ONLINE' : ' PLAYERS ONLINE')
+             : lb.status === 'loading' ? 'CONNECTING...' : lb.status === 'error' ? 'UNAVAILABLE' : 'OFFLINE';
+  menuButton(60, 452, 210, 42, 'L - LEADERBOARD', lsub, '#8fb6ff', false, openBoard, 15);
+  menuButton(290, 452, 210, 42, 'N - NAME', lb.name || (lb.db ? 'NOT SET' : 'ONLINE ONLY'), '#8fb6ff', !lb.name && !!lb.db && blinkOn(2), () => openName('title'), 15);
+
+  txt('HI-SCORE ' + pad6(hi) + '    DAILY STREAK ' + dailyStreak(), SIZE / 2, 520, 15, '#ffffff');
+  txt('SAME PUZZLE FOR EVERYONE, NEW EVERY DAY', SIZE / 2, 543, 12, '#9aa6e8');
+}
+function drawLevelClear() {
+  dim(0.6);
+  if (gameKind === 'daily') {
+    const rec = dailyData[dailyDate], st = dailyStreak();
+    panel(70, 84, 420, 376);
+    txt('DAILY CLEAR!', SIZE / 2, 128, 40, '#8ff5ac', 'center', '#10612b');
+    txt(dateLabel(dailyDate) + ' - ' + curLevel.label, SIZE / 2, 162, 16, '#9aa6e8');
+    txt('SCORE  ' + pad6(score), SIZE / 2, 202, 28, '#ffffff');
+    txt('MOVES ' + moves + '   TIME LEFT ' + Math.ceil(timeLeft) + 's', SIZE / 2, 238, 18, '#ffd23f');
+    if (dailyNew) txt('NEW BEST FOR TODAY!', SIZE / 2, 268, 18, '#ff8f91');
+    else txt('BEST  ' + pad6(rec ? rec.score : 0), SIZE / 2, 268, 18, '#9aa6e8');
+    txt('STREAK  ' + st + (st === 1 ? ' DAY' : ' DAYS'), SIZE / 2, 296, 18, '#ffffff');
+    drawSub(328);
+    menuButton(88, 352, 190, 40, copiedT > 0 ? 'COPIED!' : 'C - COPY', null, '#8fb6ff', copiedT > 0, copyResult, 16);
+    menuButton(292, 352, 180, 40, 'L - BOARD', null, '#8fb6ff', false, openBoard, 16);
+    if (blinkOn(2)) txt('ENTER - TITLE SCREEN', SIZE / 2, 428, 16, '#ffffff');
+    return;
+  }
+  const last = levelIdx + 1 >= LEVELS.length;
+  panel(80, 116, 400, 316);
+  txt('STAGE CLEAR!', SIZE / 2, 162, 40, '#8ff5ac', 'center', '#10612b');
+  txt(curLevel.name, SIZE / 2, 198, 18, '#9aa6e8');
+  txt('TIME BONUS  +' + timeBonus, SIZE / 2, 240, 24, '#ffd23f');
+  txt('SCORE  ' + pad6(score), SIZE / 2, 278, 28, '#ffffff');
+  if (newHi) txt('NEW HI-SCORE!', SIZE / 2, 308, 18, '#ff8f91');
+  drawSub(338);
+  if (blinkOn(2)) txt(last ? 'PRESS ENTER - FINISH' : 'PRESS ENTER - NEXT LEVEL', SIZE / 2, 380, 18, '#ffffff');
+  txt('L - LEADERBOARD', SIZE / 2, 410, 13, '#9aa6e8');
+}
+function drawGameOver() {
+  dim(0.72);
+  panel(80, 130, 400, 306);
+  txt('GAME OVER', SIZE / 2, 192, 46, '#ff5a5f', 'center', '#5a0c10');
+  txt("TIME'S UP!", SIZE / 2, 238, 24, '#ffd23f');
+  txt('SCORE  ' + pad6(score), SIZE / 2, 284, 26, '#ffffff');
+  txt('HI-SCORE  ' + pad6(hi), SIZE / 2, 316, 18, '#9aa6e8');
+  drawSub(342);
+  const again = gameKind === 'daily' ? 'ENTER - TRY TODAY AGAIN' : 'ENTER - TRY LEVEL ' + (levelIdx + 1) + ' AGAIN';
+  if (blinkOn(2)) txt(again, SIZE / 2, 374, 18, '#ffffff');
+  txt('ESC / T - TITLE    L - LEADERBOARD', SIZE / 2, 406, 14, '#9aa6e8');
+}
+function drawVictory() {
+  dim(0.7);
+  panel(70, 120, 420, 330);
+  txt('YOU WIN!', SIZE / 2, 190, 56, '#ffd23f', 'center', '#8c6d00');
+  txt('ALL ' + LEVELS.length + ' LEVELS CLEARED', SIZE / 2, 244, 20, '#8ff5ac');
+  txt('FINAL SCORE  ' + pad6(score), SIZE / 2, 292, 28, '#ffffff');
+  if (newHi) txt('NEW HI-SCORE!', SIZE / 2, 330, 20, '#ff8f91');
+  else txt('HI-SCORE  ' + pad6(hi), SIZE / 2, 330, 18, '#9aa6e8');
+  drawSub(362);
+  if (blinkOn(2)) txt('PRESS ENTER - PLAY AGAIN', SIZE / 2, 400, 20, '#ffffff');
+  txt('L - LEADERBOARD', SIZE / 2, 428, 13, '#9aa6e8');
+}
+function drawPaused() {
+  dim(0.86);
+  panel(110, 190, 340, 190);
+  txt('PAUSED', SIZE / 2, 238, 44, '#ffffff', 'center', '#3d7cf0');
+  if (blinkOn(2)) txt('PRESS P OR ENTER', SIZE / 2, 292, 18, '#ffd23f');
+  txt('R - RESTART    T - TITLE', SIZE / 2, 334, 15, '#9aa6e8');
+}
+
+function draw() {
+  zones = [];
+  ctx.fillStyle = '#05060f'; ctx.fillRect(0, 0, SIZE, SIZE);
+  drawBoard();
+  // particles drawn above overlays too (confetti)
+  if (mode === 'title') drawTitle();
+  else if (mode === 'levelclear') drawLevelClear();
+  else if (mode === 'gameover') drawGameOver();
+  else if (mode === 'victory') drawVictory();
+  else if (mode === 'paused') drawPaused();
+  else if (mode === 'board') drawLeaderboard();
+  else if (mode === 'name') drawNameEntry();
+}
+
+function updateHud() {
+  const wantName = mode === 'name';
+  if (nameBox.hidden === wantName) nameBox.hidden = !wantName;
+  const daily = gameKind === 'daily';
+  const lbl = daily ? 'DAILY' : 'LEVEL';
+  if (hLevelLbl.textContent !== lbl) { hLevelLbl.textContent = lbl; hLevel.className = daily ? 'small' : ''; }
+  const lv = daily ? dateShort(dailyDate) : (levelIdx + 1) + '/' + LEVELS.length;
+  if (hLevel.textContent !== lv) hLevel.textContent = lv;
+  const mv = String(moves);
+  if (hMoves.textContent !== mv) hMoves.textContent = mv;
+  const sc = pad6(score);
+  if (hScore.textContent !== sc) hScore.textContent = sc;
+  const rb = String(remain);
+  if (hBlocks.textContent !== rb) hBlocks.textContent = rb;
+  const tm = String(Math.max(0, Math.ceil(timeLeft)));
+  if (hTime.textContent !== tm) hTime.textContent = tm;
+  timeCell.classList.toggle('low', mode === 'play' && timeLeft <= 15);
+}
+
+/* =====================================================================
+   MAIN LOOP
+   ===================================================================== */
+let last = 0;
+function frame(ts) {
+  const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000));
+  last = ts; now += dt;
+  update(dt);
+  draw();
+  updateHud();
+  requestAnimationFrame(frame);
+}
+setupLevel(0);
+initOnline();
+requestAnimationFrame(ts => { last = ts; requestAnimationFrame(frame); });
+})();
+</script>
+
+</body></html>
