@@ -1,0 +1,8 @@
+name = "chroma-push-api"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "YOUR_D1_DATABASE_NAME"   # <- change to your D1 database's name
+database_id = "YOUR_D1_DATABASE_ID"       # <- change to your D1 database's id
