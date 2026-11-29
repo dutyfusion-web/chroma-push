@@ -710,12 +710,61 @@ function subText() {
   return ['', '#ffffff'];
 }
 
+/* ---- Cloudflare D1 backend ----
+   Paste your deployed Worker's URL here (see README). Leave it empty to use the
+   original built-in database instead. The adapter below mimics the same small
+   interface the leaderboard code already uses, so nothing else had to change. */
+const D1_API = 'chroma-push-api.dutyfusion.workers.dev';
+function d1Uid() {
+  let id = '';
+  try { id = localStorage.getItem('chromaPushUid') || ''; } catch (e) {}
+  if (!/^[a-f0-9]{24}$/.test(id)) {
+    const a = new Uint8Array(12); crypto.getRandomValues(a);
+    id = Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem('chromaPushUid', id); } catch (e) {}
+  }
+  return id;
+}
+function makeD1Db() {
+  const base = D1_API.replace(/\/+$/, '');
+  const fail = st => { const e = new Error('http ' + st); e.code = st === 403 ? 'invalid_argument' : st === 507 ? 'quota_exceeded' : 'unavailable'; return e; };
+  async function req(path, opts) {
+    let r;
+    try { r = await fetch(base + path, opts); } catch (e) { throw fail(0); }
+    if (r.status === 404) return null;
+    if (!r.ok) throw fail(r.status);
+    return r.json();
+  }
+  return {
+    doc(path) {
+      const url = '/scores/' + encodeURIComponent(path.split('/')[1]);
+      return {
+        async get() { const j = await req(url); return { exists: !!j, data: () => (j ? j.data : undefined) }; },
+        async set(data) { await req(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); }
+      };
+    },
+    collection() {
+      return {
+        onSnapshot(ok, bad) {
+          const poll = async () => {
+            try { const j = await req('/scores'); ok({ docs: ((j && j.docs) || []).map(d => ({ id: d.id, data: () => d.data })) }); }
+            catch (e) { bad(e); }
+          };
+          poll(); setInterval(poll, 15000);
+        }
+      };
+    }
+  };
+}
+
 async function initOnline() {
   try {
-    if (!window.claude || typeof window.claude.use !== 'function') return;
+    if (!D1_API && (!window.claude || typeof window.claude.use !== 'function')) return;
     lb.status = 'loading';
     setTimeout(() => { if (lb.status === 'loading') lb.slow = true; }, 10000);
-    const res = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+    const res = D1_API
+      ? [makeD1Db(), { id: async () => d1Uid(), can: async () => true }]
+      : await Promise.all([window.claude.use('db'), window.claude.use('user')]);
     const db = res[0], user = res[1];
     if (!db) { lb.status = 'off'; return; }
     lb.db = db;
