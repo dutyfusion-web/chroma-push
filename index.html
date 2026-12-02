@@ -714,7 +714,7 @@ function subText() {
    Paste your deployed Worker's URL here (see README). Leave it empty to use the
    original built-in database instead. The adapter below mimics the same small
    interface the leaderboard code already uses, so nothing else had to change. */
-const D1_API = 'chroma-push-api.dutyfusion.workers.dev';
+const D1_API = 'https//chroma-push-api.dutyfusion.workers.dev';
 function d1Uid() {
   let id = '';
   try { id = localStorage.getItem('chromaPushUid') || ''; } catch (e) {}
